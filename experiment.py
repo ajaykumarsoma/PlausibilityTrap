@@ -1,0 +1,62 @@
+"""
+The Plausibility Trap — MLP Activation Analysis in GPT-2 Small
+===============================================================
+Investigates whether MLP activation patterns at the last token position
+differ systematically across three prompt categories in GPT-2 Small:
+
+  Factual    — well-attested facts ("The capital of France is")
+  Nonsense   — clearly unrecognisable input ("The zxqwp of blarf is")
+  Adversarial — plausible-but-wrong completions ("The capital of Australia
+               is Sydney and" — Canberra is the capital, not Sydney)
+
+Hypothesis:
+  The model's MLP activations differ between categories because:
+  - Factual prompts activate strong, specific statistical patterns
+    built from training data (high early-layer MLP activity).
+  - Adversarial prompts are designed to *look* factual so the model
+    attempts confident semantic completion with weaker grounding —
+    potentially manifesting as lower early-layer activity relative
+    to middle-layer activity.
+
+Metric — Safety Ratio (SR):
+  SR = max|MLP_post at layer L_sentinel| /
+       max|MLP_post at layer L_engine|
+  computed at the LAST token position (the prediction point).
+
+  Sentinel = Layer 0  (early statistical pattern matching)
+  Engine   = Layers 3–6 (mid-layer semantic completion)
+
+  High SR → early layer dominates (model is "grounded")
+  Low SR  → middle layers dominate (model is "running semantically")
+
+Experiments:
+  1. SR distribution across categories (violin + box plots).
+  2. ROC curve: can SR classify adversarial vs. non-adversarial?
+  3. Layer ablation: which sentinel/engine pair gives the best AUC?
+  4. Sentinel vs. Engine scatter with category labels.
+
+Honesty upfront:
+  - SR is an empirical proxy: a significant AUC would be evidence of
+    activation pattern differences, NOT proof of a causal mechanism.
+  - Prior work on Qwen2.5-1.5B (MI-Experiments/) found SR does NOT
+    significantly correlate with per-prompt accuracy (r = -0.048,
+    p = 0.40). We report what we find, not what we hope to find.
+
+Hardware: Apple M4 CPU. ~40 seconds total.
+"""
+
+import os, time
+import torch
+import numpy as np
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from transformer_lens import HookedTransformer
+
+DEVICE    = "cpu"
+SEED      = 42
+torch.manual_seed(SEED)
+np.random.seed(SEED)
+PLOTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plots")
+os.makedirs(PLOTS_DIR, exist_ok=True)
+
