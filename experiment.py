@@ -150,3 +150,25 @@ D_MLP    = model.cfg.d_mlp      # 3072
 print(f"  {N_LAYERS} layers | d_mlp={D_MLP} | {len(ALL_PROMPTS)} prompts")
 
 # ── Extract MLP activations for all prompts ───────────────────────────────────
+# For each prompt, cache hook_post (post-activation MLP output) at every layer.
+# We read ONLY the last token position — this is the model's prediction point,
+# and is consistent with the approach in ActivationPatching / ActivationSteering.
+print("\nExtracting MLP activations (last token position)...")
+t0 = time.time()
+
+# mlp_maxacts[prompt_idx, layer] = max|MLP_post| at last position
+mlp_maxacts = np.zeros((len(ALL_PROMPTS), N_LAYERS))
+
+for pi, prompt in enumerate(ALL_PROMPTS):
+    tokens = model.to_tokens(prompt)
+    with torch.no_grad():
+        _, cache = model.run_with_cache(
+            tokens,
+            names_filter=lambda n: "mlp.hook_post" in n,
+        )
+    for L in range(N_LAYERS):
+        act = cache[f"blocks.{L}.mlp.hook_post"][0, -1, :]  # (d_mlp,)
+        mlp_maxacts[pi, L] = act.abs().max().item()
+
+print(f"  Done in {time.time()-t0:.1f}s")
+
