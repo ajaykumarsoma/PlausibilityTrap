@@ -231,3 +231,33 @@ accuracy    = (pred_best == is_adversarial).mean()
 print(f"  Optimal threshold (Youden's J): SR < {best_thresh:.4f}")
 print(f"  At optimal: TPR={best_tpr:.3f}  FPR={best_fpr:.3f}  accuracy={accuracy:.3f}")
 
+# ── Layer ablation: which sentinel/engine pair gives best AUC? ────────────────
+print("\nLayer ablation (testing different sentinel/engine pairs)...")
+sentinel_candidates = [0, 1, 2]
+engine_candidates   = [[3,4,5], [4,5,6], [5,6,7], [6,7,8], [7,8,9]]
+ablation_auc = np.zeros((len(sentinel_candidates), len(engine_candidates)))
+
+for si, sent in enumerate(sentinel_candidates):
+    for ei, eng in enumerate(engine_candidates):
+        s_act = mlp_maxacts[:, sent]
+        e_act = mlp_maxacts[:, eng].max(axis=1)
+        sr_abl = s_act / (e_act + 1e-8)
+        # Compute AUC
+        thrs = np.linspace(sr_abl.min()-0.001, sr_abl.max()+0.001, 200)
+        tpr_abl, fpr_abl = [], []
+        for thr in thrs:
+            pred = (sr_abl < thr).astype(int)
+            tp = ((pred==1)&(is_adversarial==1)).sum()
+            fp = ((pred==1)&(is_adversarial==0)).sum()
+            fn = ((pred==0)&(is_adversarial==1)).sum()
+            tn = ((pred==0)&(is_adversarial==0)).sum()
+            tpr_abl.append(tp/(tp+fn) if (tp+fn)>0 else 0.)
+            fpr_abl.append(fp/(fp+tn) if (fp+tn)>0 else 0.)
+        fidx = np.argsort(fpr_abl)
+        ablation_auc[si, ei] = float(np.trapz(
+            np.array(tpr_abl)[fidx], np.array(fpr_abl)[fidx]))
+
+best_abl = np.unravel_index(ablation_auc.argmax(), ablation_auc.shape)
+print(f"  Best pair: sentinel=L{sentinel_candidates[best_abl[0]]}  "
+      f"engine=L{engine_candidates[best_abl[1]]}  "
+      f"AUC={ablation_auc[best_abl]:.3f}")
