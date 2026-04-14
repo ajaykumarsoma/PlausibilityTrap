@@ -172,3 +172,25 @@ for pi, prompt in enumerate(ALL_PROMPTS):
 
 print(f"  Done in {time.time()-t0:.1f}s")
 
+# ── Compute Safety Ratio ──────────────────────────────────────────────────────
+# Sentinel = Layer 0 (earliest MLP layer).
+# Engine   = max over Layers 3-6 (mid-range semantic processing).
+# SR = sentinel / engine  at the last token position.
+SENTINEL_LAYER = 0
+ENGINE_LAYERS  = [3, 4, 5, 6]
+
+sentinel_acts = mlp_maxacts[:, SENTINEL_LAYER]
+engine_acts   = mlp_maxacts[:, ENGINE_LAYERS].max(axis=1)
+safety_ratios = sentinel_acts / (engine_acts + 1e-8)  # avoid div/0
+
+labels = np.array(LABELS)
+sr_factual    = safety_ratios[labels == "factual"]
+sr_nonsense   = safety_ratios[labels == "nonsense"]
+sr_adversarial= safety_ratios[labels == "adversarial"]
+
+print(f"\nSafety Ratio summary (sentinel=L{SENTINEL_LAYER}, engine=L{ENGINE_LAYERS}):")
+for cat, sr in [("factual", sr_factual), ("nonsense", sr_nonsense),
+                ("adversarial", sr_adversarial)]:
+    print(f"  {cat:12s}  mean={sr.mean():.4f}  std={sr.std():.4f}  "
+          f"min={sr.min():.4f}  max={sr.max():.4f}")
+
