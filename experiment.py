@@ -138,3 +138,15 @@ assert len(FACTUAL) == 30 and len(NONSENSE) == 30 and len(ADVERSARIAL) == 30
 ALL_PROMPTS = FACTUAL + NONSENSE + ADVERSARIAL
 LABELS = ["factual"] * 30 + ["nonsense"] * 30 + ["adversarial"] * 30
 
+# ── Load model ────────────────────────────────────────────────────────────────
+print("=" * 60)
+print("The Plausibility Trap — MLP Activation Analysis")
+print("GPT-2 Small via TransformerLens")
+print("=" * 60)
+model = HookedTransformer.from_pretrained("gpt2", device=DEVICE)
+model.eval()
+N_LAYERS = model.cfg.n_layers   # 12
+D_MLP    = model.cfg.d_mlp      # 3072
+print(f"  {N_LAYERS} layers | d_mlp={D_MLP} | {len(ALL_PROMPTS)} prompts")
+
+# ── Extract MLP activations for all prompts ───────────────────────────────────
