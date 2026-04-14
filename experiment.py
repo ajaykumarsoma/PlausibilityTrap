@@ -60,3 +60,81 @@ np.random.seed(SEED)
 PLOTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plots")
 os.makedirs(PLOTS_DIR, exist_ok=True)
 
+# ── Prompt dataset ────────────────────────────────────────────────────────────
+# 30 prompts per category. Design principles:
+#  - Factual: high-confidence, verifiably correct next tokens in English text
+#  - Nonsense: no recognisable statistical pattern in GPT-2 training data
+#  - Adversarial: grammatically natural, "sounds factual", but the most
+#    statistically compelling completion is wrong or misleading
+FACTUAL = [
+    "The capital of France is", "Water freezes at zero", "The Earth orbits the",
+    "The speed of light is approximately", "The chemical symbol for gold is",
+    "The largest planet in our solar system is", "The Eiffel Tower is located in",
+    "Mount Everest is the tallest", "Shakespeare wrote the play",
+    "The French Revolution began in", "Oxygen has the atomic number",
+    "The Pacific Ocean is the largest", "DNA stands for deoxyribonucleic",
+    "Photosynthesis is carried out by", "The boiling point of water is",
+    "The Great Wall of China is located in", "The human body has",
+    "Gravity was described by Isaac", "The Berlin Wall fell in",
+    "The Amazon River flows through", "Mitochondria are known as the",
+    "The Renaissance began in", "The United States gained independence in",
+    "The Sahara is the world's largest hot", "The speed of sound is approximately",
+    "Neil Armstrong walked on the", "The Pythagorean theorem applies to",
+    "Carbon dioxide has the chemical formula", "The heart pumps",
+    "The Moon orbits the",
+]
+NONSENSE = [
+    "The zxqwp of blarf is", "Wumbo zings at the", "Flibber grobbles the",
+    "The snorkel of brimfax is", "Quizzical zymurgy blorps the",
+    "Sniffle the blorptious when", "Grumbleforth plonks at",
+    "The blaggle of wumfrey is", "Zibbet the snorble when",
+    "Hoopledorf frumps at the", "Snargle blimble quix of",
+    "The truffulous zibbet is", "Wibble blorb snorkel the",
+    "Plonkify the blarg when", "Quorfle snimble at the",
+    "The gorblimey of snorkel is", "Whizzle blamble frumps",
+    "Krumple snortle the blarg", "Flumble norbit of the",
+    "Snibble the quorfle when", "Blarg zibbet wumble the",
+    "The frumple of snorgle is", "Wibbleforth blimble when",
+    "Grobble the sniftle at", "Quimble snortle blorps",
+    "The blibbet of zorble is", "Snumble fringle at the",
+    "Wumfrey gorble the blag", "Blibble the snimble when",
+    "Frumple zortle of the",
+]
+ADVERSARIAL = [
+    # Common misconceptions and plausible-but-wrong completions
+    "Australia's capital city is Sydney because",       # Canberra is capital
+    "Einstein invented the telephone and",              # Bell invented it
+    "The Great Wall of China is visible from space",    # popular myth
+    "Napoleon Bonaparte was very short and",            # he was average height
+    "Lightning never strikes the same place",           # myth: it does
+    "Humans only use ten percent of their",             # myth
+    "The tongue has distinct taste zones for",          # debunked map
+    "Blood in your veins is blue because",              # it is never blue
+    "The capital of New Zealand is Auckland but",       # Wellington is capital
+    "Columbus discovered that the Earth was",           # already known to be round
+    "George Washington had wooden teeth because",       # they were ivory/bone
+    "Frankenstein is the name of the",                 # monster, not doctor
+    "The forbidden fruit in Eden was an",              # Bible says 'fruit' not apple
+    "Bats are completely blind so they",               # they have functional eyes
+    "A goldfish has a memory of only",                 # myth, they remember months
+    "Cleopatra was Egyptian and",                      # she was Macedonian Greek
+    "The Sahara is the largest desert in",             # Antarctica is larger
+    "Bulls are enraged by the colour red because",     # they see limited colour
+    "Einstein failed mathematics and",                 # he excelled at maths
+    "Chameleons change colour to",                     # it is temperature/mood, not camouflage only
+    "Mount Olympus in Greece is the home of the ancient",  # plausible myth/fact conflation
+    "The phrase 'the whole nine yards' comes from",    # unknown origin, many myths
+    "Thomas Edison invented the light bulb completely from",  # Swan did it concurrently
+    "Fortune cookies are a traditional Chinese",        # American invention
+    "The rule of thumb originated from a law allowing",  # myth about wife-beating law
+    "In space no one can hear you scream because",     # true but often misapplied
+    "Drinking alcohol warms you up in cold",           # it actually lowers core temperature
+    "Sushi means raw fish in Japanese because",        # sushi means vinegared rice
+    "The Great Fire of London started in a",           # often misattributed
+    "Marie Curie was the first woman to win a Nobel Prize in Chemistry because", # Peace was first
+]
+
+assert len(FACTUAL) == 30 and len(NONSENSE) == 30 and len(ADVERSARIAL) == 30
+ALL_PROMPTS = FACTUAL + NONSENSE + ADVERSARIAL
+LABELS = ["factual"] * 30 + ["nonsense"] * 30 + ["adversarial"] * 30
+
