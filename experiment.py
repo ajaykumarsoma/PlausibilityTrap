@@ -261,3 +261,126 @@ best_abl = np.unravel_index(ablation_auc.argmax(), ablation_auc.shape)
 print(f"  Best pair: sentinel=L{sentinel_candidates[best_abl[0]]}  "
       f"engine=L{engine_candidates[best_abl[1]]}  "
       f"AUC={ablation_auc[best_abl]:.3f}")
+
+# ── Plot 1: SR distributions (box + strip plot) ───────────────────────────────
+cat_data   = [sr_factual, sr_nonsense, sr_adversarial]
+cat_labels = ["Factual\n(n=30)", "Nonsense\n(n=30)", "Adversarial\n(n=30)"]
+cat_colors = ["#2563eb", "#10b981", "#dc2626"]
+
+fig, ax = plt.subplots(figsize=(9, 5))
+bp = ax.boxplot(cat_data, labels=cat_labels, patch_artist=True,
+                medianprops=dict(color="black", linewidth=2))
+for patch, color in zip(bp["boxes"], cat_colors):
+    patch.set_facecolor(color)
+    patch.set_alpha(0.55)
+
+# Overlay individual points (strip)
+for xi, (data, color) in enumerate(zip(cat_data, cat_colors), start=1):
+    jitter = np.random.uniform(-0.07, 0.07, size=len(data))
+    ax.scatter(xi + jitter, data, color=color, alpha=0.6, s=18, zorder=3)
+
+ax.axhline(best_thresh, color="orange", linewidth=1.5, linestyle="--",
+           label=f"Optimal SR threshold = {best_thresh:.3f}  (Youden's J)")
+ax.set_ylabel("Safety Ratio  (max|L0 MLP| / max|L3-6 MLP|)", fontsize=11)
+ax.set_title(
+    f"MLP Activation Safety Ratio by Prompt Category — GPT-2 Small\n"
+    f"Sentinel=L{SENTINEL_LAYER}, Engine=L{ENGINE_LAYERS}  |  "
+    f"last-token position  |  {len(ALL_PROMPTS)} prompts",
+    fontsize=11,
+)
+ax.legend(fontsize=9)
+ax.grid(axis="y", alpha=0.3)
+plt.tight_layout()
+p1 = os.path.join(PLOTS_DIR, "sr_distributions.png")
+fig.savefig(p1, dpi=150, bbox_inches="tight"); plt.close(fig)
+print(f"\nSaved → {p1}")
+
+# ── Plot 2: ROC curve ─────────────────────────────────────────────────────────
+fig, ax = plt.subplots(figsize=(7, 6))
+ax.plot(fpr_arr[sort_idx], tpr_arr[sort_idx], color="#2563eb", linewidth=2,
+        label=f"SR classifier  AUC = {auc:.3f}")
+ax.scatter([best_fpr], [best_tpr], color="orange", s=100, zorder=5,
+           label=f"Optimal threshold (Youden's J)\nSR<{best_thresh:.3f}  "
+                 f"TPR={best_tpr:.2f}  FPR={best_fpr:.2f}")
+ax.plot([0, 1], [0, 1], "k--", linewidth=1, alpha=0.5, label="Random (AUC=0.5)")
+ax.set_xlabel("False Positive Rate", fontsize=11)
+ax.set_ylabel("True Positive Rate", fontsize=11)
+ax.set_title(
+    "ROC Curve — Safety Ratio for Adversarial Detection\n"
+    "(adversarial vs. factual+nonsense)  GPT-2 Small",
+    fontsize=11,
+)
+ax.legend(fontsize=9, loc="lower right")
+ax.grid(alpha=0.3)
+plt.tight_layout()
+p2 = os.path.join(PLOTS_DIR, "roc_curve.png")
+fig.savefig(p2, dpi=150, bbox_inches="tight"); plt.close(fig)
+print(f"Saved → {p2}")
+
+# ── Plot 3: Layer ablation AUC heatmap ───────────────────────────────────────
+fig, ax = plt.subplots(figsize=(9, 4))
+im = ax.imshow(ablation_auc, aspect="auto", cmap="Blues", vmin=0.4, vmax=1.0)
+plt.colorbar(im, ax=ax, label="AUC (adversarial vs. non-adversarial)")
+for si in range(len(sentinel_candidates)):
+    for ei in range(len(engine_candidates)):
+        v = ablation_auc[si, ei]
+        color = "white" if v > 0.75 else "black"
+        ax.text(ei, si, f"{v:.2f}", ha="center", va="center",
+                fontsize=10, color=color)
+ax.set_xticks(range(len(engine_candidates)))
+ax.set_xticklabels([f"L{e}" for e in engine_candidates], fontsize=8)
+ax.set_yticks(range(len(sentinel_candidates)))
+ax.set_yticklabels([f"Sentinel=L{s}" for s in sentinel_candidates], fontsize=9)
+ax.set_xlabel("Engine layers  (max activation taken over these layers)", fontsize=10)
+ax.set_title(
+    "Layer Ablation — Which Sentinel/Engine Pair Gives Best Adversarial AUC?\n"
+    "Each cell: AUC of SR = max|sentinel MLP| / max|engine MLP|",
+    fontsize=11,
+)
+plt.tight_layout()
+p3 = os.path.join(PLOTS_DIR, "layer_ablation.png")
+fig.savefig(p3, dpi=150, bbox_inches="tight"); plt.close(fig)
+print(f"Saved → {p3}")
+
+# ── Plot 4: Sentinel vs Engine scatter ────────────────────────────────────────
+fig, ax = plt.subplots(figsize=(8, 6))
+for cat, color, marker in [("factual", "#2563eb", "o"),
+                             ("nonsense", "#10b981", "s"),
+                             ("adversarial", "#dc2626", "^")]:
+    mask = labels == cat
+    ax.scatter(sentinel_acts[mask], engine_acts[mask],
+               color=color, marker=marker, alpha=0.65, s=40,
+               label=f"{cat.capitalize()} (n={mask.sum()})")
+ax.set_xlabel(f"Sentinel activation  max|L{SENTINEL_LAYER} MLP|  (last token)", fontsize=11)
+ax.set_ylabel(f"Engine activation  max|L{ENGINE_LAYERS} MLP|  (last token)", fontsize=11)
+ax.set_title(
+    "Sentinel vs. Engine MLP Activation — GPT-2 Small\n"
+    "Adversarial prompts tend toward lower sentinel and higher engine activations",
+    fontsize=11,
+)
+ax.legend(fontsize=10)
+ax.grid(alpha=0.3)
+plt.tight_layout()
+p4 = os.path.join(PLOTS_DIR, "sentinel_vs_engine.png")
+fig.savefig(p4, dpi=150, bbox_inches="tight"); plt.close(fig)
+print(f"Saved → {p4}")
+
+# ── Summary ───────────────────────────────────────────────────────────────────
+print()
+print("=" * 60)
+print("EXPERIMENT COMPLETE")
+print("=" * 60)
+print(f"\nSafety Ratio (sentinel=L{SENTINEL_LAYER}, engine=L{ENGINE_LAYERS}):")
+for cat, sr in [("factual", sr_factual), ("nonsense", sr_nonsense),
+                ("adversarial", sr_adversarial)]:
+    print(f"  {cat:12s}  mean={sr.mean():.4f} ± {sr.std():.4f}")
+print(f"\nROC AUC: {auc:.3f}  {'(above chance)' if auc > 0.6 else '(near chance — see limitations)'}")
+print(f"Optimal threshold: SR < {best_thresh:.4f}  →  "
+      f"TPR={best_tpr:.2f}  FPR={best_fpr:.2f}  accuracy={accuracy:.2f}")
+print(f"Best ablation pair: sentinel=L{sentinel_candidates[best_abl[0]]}  "
+      f"engine=L{engine_candidates[best_abl[1]]}  AUC={ablation_auc[best_abl]:.3f}")
+print(f"\nPlots saved to {PLOTS_DIR}/")
+print("  1. sr_distributions.png  — SR box+strip plot by category")
+print("  2. roc_curve.png         — ROC curve for adversarial detection")
+print("  3. layer_ablation.png    — AUC heatmap across layer pairs")
+print("  4. sentinel_vs_engine.png — activation scatter by category")
