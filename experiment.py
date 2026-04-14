@@ -194,3 +194,40 @@ for cat, sr in [("factual", sr_factual), ("nonsense", sr_nonsense),
     print(f"  {cat:12s}  mean={sr.mean():.4f}  std={sr.std():.4f}  "
           f"min={sr.min():.4f}  max={sr.max():.4f}")
 
+# ── ROC curve (adversarial vs. non-adversarial) ───────────────────────────────
+# Hypothesis: adversarial prompts have lower SR.
+# We compute the ROC curve manually — no sklearn dependency.
+is_adversarial = (labels == "adversarial").astype(int)   # 1 = adversarial
+n_pos = is_adversarial.sum()
+n_neg = len(is_adversarial) - n_pos
+
+thresholds = np.linspace(safety_ratios.min() - 0.001,
+                         safety_ratios.max() + 0.001, 300)
+tpr_list, fpr_list = [], []
+for thresh in thresholds:
+    predicted = (safety_ratios < thresh).astype(int)   # low SR → adversarial
+    tp = ((predicted == 1) & (is_adversarial == 1)).sum()
+    fp = ((predicted == 1) & (is_adversarial == 0)).sum()
+    fn = ((predicted == 0) & (is_adversarial == 1)).sum()
+    tn = ((predicted == 0) & (is_adversarial == 0)).sum()
+    tpr_list.append(tp / (tp + fn) if (tp + fn) > 0 else 0.0)
+    fpr_list.append(fp / (fp + tn) if (fp + tn) > 0 else 0.0)
+
+fpr_arr = np.array(fpr_list)
+tpr_arr = np.array(tpr_list)
+sort_idx = np.argsort(fpr_arr)
+auc = float(np.trapz(tpr_arr[sort_idx], fpr_arr[sort_idx]))
+print(f"\nROC AUC (adversarial vs. non-adversarial): {auc:.3f}")
+print(f"  AUC = 0.5 → no discrimination  |  AUC = 1.0 → perfect")
+
+# Youden's J: optimal threshold (maximises TPR - FPR)
+youden_j    = tpr_arr - fpr_arr
+best_idx    = int(np.argmax(youden_j))
+best_thresh = thresholds[best_idx]
+best_tpr    = tpr_arr[best_idx]
+best_fpr    = fpr_arr[best_idx]
+pred_best   = (safety_ratios < best_thresh).astype(int)
+accuracy    = (pred_best == is_adversarial).mean()
+print(f"  Optimal threshold (Youden's J): SR < {best_thresh:.4f}")
+print(f"  At optimal: TPR={best_tpr:.3f}  FPR={best_fpr:.3f}  accuracy={accuracy:.3f}")
+
